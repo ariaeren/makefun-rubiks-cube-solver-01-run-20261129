@@ -337,7 +337,6 @@ function buildPruning(): void {
 
 // ------------------------------------------------------------------ search
 const OPP = [3, 4, 5, 0, 1, 2];
-const P1_ORDER = [1, 4, 7, 10, 13, 16, 0, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17];
 const path1 = new Uint8Array(14);
 const path2 = new Uint8Array(14);
 let bestSeq: number[] = [];
@@ -424,7 +423,7 @@ function p1dfs(start: State, tw: number, fl: number, sl: number, d1: number, tog
     return;
   }
   if (Math.max(TW_SLICE[tw * SLICE_N + sl], FL_SLICE[fl * SLICE_N + sl]) > togo) return;
-  for (const m of P1_ORDER) {
+  for (let m = 0; m < 18; m += 1) {
     const face = (m / 3) | 0;
     if (face === lastFace) continue;
     if (face === OPP[lastFace] && face < lastFace) continue;
