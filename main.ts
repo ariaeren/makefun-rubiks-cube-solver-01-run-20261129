@@ -680,27 +680,11 @@ for (const id of ids) {
       }
       if (attempts.length === 0) attempts.push({ state: cube, invert: false, face: (f) => f });
       attempts.push({ state: inverseState(cube), invert: true, face: (f) => f });
-       // Forward orientations are the primary diversity set; preserve a larger share for them
-       // while retaining inverse probes as deterministic fallbacks.
-       const forwardCount = attempts.filter((a) => !a.invert).length;
-       const inverseCount = attempts.length - forwardCount;
-       const forwardBudget = Math.floor(perCube * 0.7);
-       const inverseBudget = perCube - forwardBudget;
-       let forwardUsed = 0;
-       let inverseUsed = 0;
-       let forwardSeen = 0;
-       let inverseSeen = 0;
-       let globalBest = 255;
-       for (let ai = 0; ai < attempts.length; ai += 1) {
-         const { state, invert, face } = attempts[ai];
-        const pool = invert ? inverseBudget : forwardBudget;
-        const count = invert ? inverseCount : forwardCount;
-        const used = invert ? inverseUsed : forwardUsed;
-        const seen = invert ? inverseSeen : forwardSeen;
-        const allowance = Math.max(80000, Math.floor((pool - used) / Math.max(1, count - seen)));
-        const seq = solveOne(state, allowance, globalBest);
-        if (invert) { inverseUsed += allowance; inverseSeen += 1; }
-        else { forwardUsed += allowance; forwardSeen += 1; }
+      const perAttempt = Math.max(80000, Math.floor(perCube / attempts.length));
+      let globalBest = 255;
+      for (let ai = 0; ai < attempts.length; ai += 1) {
+        const { state, invert, face } = attempts[ai];
+        const seq = solveOne(state, perAttempt, globalBest);
         if (DEBUG) console.error(`[${id}] a${ai} len=${seq.length}`);
         if (seq.length === 0) continue;
         const ordered = invert ? seq.slice().reverse().map((m) => INV_MOVE[m]) : seq;
