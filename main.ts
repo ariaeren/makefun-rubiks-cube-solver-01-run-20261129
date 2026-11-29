@@ -676,7 +676,7 @@ for (const id of ids) {
         const rc = parseCube(rotateFacelets(s, o));
         if (!rc) continue;
         attempts.push({ state: rc, invert: false, face: (f) => o.invBack[f] });
-        if (wide && oi > 0) attempts.push({ state: inverseState(rc), invert: true, face: (f) => o.invBack[f] });
+         if (wide && oi > 1) attempts.push({ state: inverseState(rc), invert: true, face: (f) => o.invBack[f] });
       }
       if (attempts.length === 0) attempts.push({ state: cube, invert: false, face: (f) => f });
       attempts.push({ state: inverseState(cube), invert: true, face: (f) => f });
