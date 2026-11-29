@@ -167,7 +167,7 @@ const FLIP_N = 2048;
 const SLICE_N = 495;
 const P8 = 40320;
 const SP_N = 24;
-const P2_MOVES = [1, 4, 7, 10, 13, 16, 0, 2, 9, 11]; // half turns first, then quarter turns
+const P2_MOVES = [0, 1, 2, 9, 10, 11, 4, 7, 13, 16]; // U U2 U' D D2 D' R2 F2 L2 B2
 
 function encTwist(co: Int8Array): number {
   let v = 0;
