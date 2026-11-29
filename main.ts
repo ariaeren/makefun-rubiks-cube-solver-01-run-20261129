@@ -452,7 +452,7 @@ function solveOne(start: State, limit: number): number[] {
   // phase-2 caps make the next pass explore deeper phase-1 branches, which is where shorter
   // completions live.
   for (let pass = 0; pass < 3 && nodes < nodeLimit; pass += 1) {
-    const d1max = pass === 0 ? 12 : 13;
+    const d1max = pass === 0 ? 12 : 14;
     for (let d1 = h0; d1 <= d1max; d1 += 1) {
       if (d1 >= bestLen) break;
       p1dfs(start, t0, f0, s0, 0, d1, -1);
