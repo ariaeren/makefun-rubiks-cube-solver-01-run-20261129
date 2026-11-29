@@ -437,11 +437,11 @@ function p1dfs(start: State, tw: number, fl: number, sl: number, d1: number, tog
   }
 }
 
-function solveOne(start: State, limit: number): number[] {
+function solveOne(start: State, limit: number, incumbent = 255): number[] {
   nodeLimit = limit;
   nodes = 0;
   leaves = 0;
-  bestLen = 255;
+  bestLen = incumbent;
   bestSeq = [];
   const t0 = encTwist(start.co);
   const f0 = encFlip(start.eo);
@@ -681,9 +681,10 @@ for (const id of ids) {
       if (attempts.length === 0) attempts.push({ state: cube, invert: false, face: (f) => f });
       attempts.push({ state: inverseState(cube), invert: true, face: (f) => f });
       const perAttempt = Math.max(80000, Math.floor(perCube / attempts.length));
+      let globalBest = 255;
       for (let ai = 0; ai < attempts.length; ai += 1) {
         const { state, invert, face } = attempts[ai];
-        const seq = solveOne(state, perAttempt);
+        const seq = solveOne(state, perAttempt, globalBest);
         if (DEBUG) console.error(`[${id}] a${ai} len=${seq.length}`);
         if (seq.length === 0) continue;
         const ordered = invert ? seq.slice().reverse().map((m) => INV_MOVE[m]) : seq;
@@ -692,9 +693,10 @@ for (const id of ids) {
         const check = copyState(cube);
         for (const m of mapped) applyTo(check, m);
         if (DEBUG) console.error(`[${id}] a${ai} valid=${isSolved(check)} len=${mapped.length}`);
-        if (!isSolved(check)) continue;
-        best = mapped.length;
-        choice = mapped;
+         if (!isSolved(check)) continue;
+         best = mapped.length;
+         globalBest = Math.min(globalBest, mapped.length);
+         choice = mapped;
       }
       answer = choice.map((m) => FACE_OF[(m / 3) | 0] + ['', '2', "'"][m % 3]).join(' ');
     }
