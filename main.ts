@@ -3,7 +3,6 @@ import { join } from 'node:path';
 const gf = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const fb = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 const by = Number(process.env.RUBIK_BUDGET ?? 12000000);
-const ae = Number(process.env.RUBIK_LOCAL_NODES ?? 0);
 const bs = 6;
 const cn = [
 [3, 0, 1, 2, 4, 5, 6, 7], [4, 1, 2, 0, 7, 5, 6, 3], [1, 5, 2, 3, 0, 4, 6, 7],
@@ -540,132 +539,6 @@ B.eo[j] = c.eo[i];
 }
 return B;
 }
-interface A { state: l; parent: string; move: number; q: number; }
-function Q(s: l, m: number): l {
-const B = J();
-for (let h = 0; h < 8; h += 1) {
-const from = ap[m * 8 + h];
-B.cp[h] = s.cp[from];
-B.co[h] = (s.co[from] + bh[m * 8 + h]) % 3;
-}
-for (let h = 0; h < 12; h += 1) {
-const from = O[m * 12 + h];
-B.ep[h] = s.ep[from];
-B.eo[h] = (s.eo[from] + bi[m * 12 + h]) % 2;
-}
-return B;
-}
-function F(s: l): string {
-let key = '';
-for (let i = 0; i < 8; i += 1) key += String.fromCharCode(s.cp[i] * 3 + s.co[i]);
-for (let i = 0; i < 12; i += 1) key += String.fromCharCode(32 + s.ep[i] * 2 + s.eo[i]);
-return key;
-}
-function al(bb: number): number[] {
-const cf: number[] = [];
-for (let m = 0; m < 18; m += 1) {
-const face = (m / 3) | 0;
-if (face === bb) continue;
-if (bb >= 0 && face === es[bb] && face < bb) continue;
-cf.push(m);
-}
-return cf;
-}
-function cg(dk: string, em: string, map: Map<string, A>): number[] {
-const path: number[] = [];
-let key = em;
-while (key !== dk) {
-const am = map.get(key);
-if (!am) return [];
-path.push(am.move);
-key = am.parent;
-}
-return path.reverse();
-}
-function bd(start: l, Y: l, maxLen: number, budget: number): { path: number[]; nodes: number } {
-const bo = Math.floor(maxLen / 2);
-const cz = maxLen - bo;
-const startKey = F(start);
-const ad = F(Y);
-const back = new Map<string, A>();
-const dk: A = { state: G(Y), parent: '', move: -1, q: 0 };
-back.set(ad, dk);
-let M = [dk];
-let nodes = 1;
-for (let q = 0; q < bo; q += 1) {
-const da: A[] = [];
-for (const C of M) {
-const ci = F(C.state);
-const bb = C.move < 0 ? -1 : (C.move / 3) | 0;
-for (const m of al(bb)) {
-if (nodes >= budget) return { path: [], nodes };
-const state = Q(C.state, m);
-const key = F(state);
-nodes += 1;
-if (back.has(key)) continue;
-const am: A = { state, parent: ci, move: m, q: q + 1 };
-back.set(key, am);
-da.push(am);
-}
-}
-M = da;
-}
-if (back.has(startKey)) {
-const ah = cg(ad, startKey, back).reverse().map((m) => W[m]);
-return { path: ah, nodes };
-}
-const cj = new Map<string, A>();
-const bp: A = { state: G(start), parent: '', move: -1, q: 0 };
-cj.set(startKey, bp);
-M = [bp];
-for (let q = 0; q < cz; q += 1) {
-const da: A[] = [];
-for (const C of M) {
-const ci = F(C.state);
-const bb = C.move < 0 ? -1 : (C.move / 3) | 0;
-for (const m of al(bb)) {
-if (nodes >= budget) return { path: [], nodes };
-const state = Q(C.state, m);
-const key = F(state);
-nodes += 1;
-if (cj.has(key)) continue;
-const am: A = { state, parent: ci, move: m, q: q + 1 };
-cj.set(key, am);
-da.push(am);
-if (back.has(key)) {
-const cx = cg(startKey, key, cj);
-const ah = cg(ad, key, back).reverse().map((ge) => W[ge]);
-return { path: cx.concat(ah), nodes };
-}
-}
-}
-M = da;
-}
-return { path: [], nodes };
-}
-function ax(start: l, solution: number[], budget: number): number[] {
-let ab = solution.slice();
-let I = budget;
-let ck = true;
-while (ck && I > 1000) {
-ck = false;
-for (let df = Math.min(7, ab.length - 1); df >= 4 && I > 1000; df -= 1) {
-const an = [G(start)];
-for (const m of ab) an.push(Q(an[an.length - 1], m));
-for (let em = 0; em + df <= ab.length && I > 1000; em += 1) {
-const cl = bd(an[em], an[em + df], df - 1, I);
-I -= cl.nodes;
-if (cl.path.length > 0 && cl.path.length < df) {
-ab = ab.slice(0, em).concat(cl.path, ab.slice(em + df));
-ck = true;
-break;
-}
-}
-if (ck) break;
-}
-}
-return ab;
-}
 for (const id of fq) {
 mkdirSync(join(fb, id), { recursive: true });
 let be = '';
@@ -701,12 +574,6 @@ if (!aq(br)) continue;
 ab = ao.length;
 R = Math.min(R, ao.length);
 choice = ao;
-}
-if (choice.length >= 5 && ae > 1000) {
-const ay = ax(bq, choice, ae);
-const br = G(bq);
-for (const m of ay) cs(br, m);
-if (ay.length < choice.length && aq(br)) choice = ay;
 }
 be = choice.map((m) => bf[(m / 3) | 0] + ['', '2', "'"][m % 3]).join(' ');
 }
