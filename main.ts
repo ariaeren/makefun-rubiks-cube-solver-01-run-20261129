@@ -5,7 +5,6 @@ const OUT = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 const TOTAL_NODES = Number(process.env.RUBIK_BUDGET ?? 12000000);
 const LOCAL_NODES = Number(process.env.RUBIK_LOCAL_NODES ?? 0);
 const ORIENTATIONS = 6;
-const DEBUG = !!process.env.RUBIK_DEBUG;
 const CP_MOVE = [
 [3, 0, 1, 2, 4, 5, 6, 7], [4, 1, 2, 0, 7, 5, 6, 3], [1, 5, 2, 3, 0, 4, 6, 7],
 [0, 1, 2, 3, 5, 6, 7, 4], [0, 2, 6, 3, 4, 1, 5, 7], [0, 1, 3, 7, 4, 5, 2, 6],
@@ -426,10 +425,6 @@ if (nodes > nodeLimit) break;
 }
 if (bestLen <= h0 + 1) break;
 }
-if (DEBUG) {
-const chk = copyState(start);
-for (const m of bestSeq) applyTo(chk, m);
-}
 return bestSeq;
 }
 const FACE_NORMAL = [[0, 1, 0], [1, 0, 0], [0, 0, 1], [0, -1, 0], [-1, 0, 0], [0, 0, -1]];
@@ -529,63 +524,6 @@ composeMoves();
 buildMoveTables();
 buildPruning();
 buildOrientations();
-if (DEBUG) {
-const st = solvedState();
-const seq = [0, 4, 8, 13, 2, 16, 7, 11, 1, 5, 9, 14, 3, 17];
-let tw = encTwist(st.co);
-let fl = encFlip(st.eo);
-let sl = encSlice(st.ep);
-let cp = encPerm(st.cp, 8);
-for (const m of seq) {
-applyTo(st, m);
-tw = TW_MOVE[tw * 18 + m];
-fl = FL_MOVE[fl * 18 + m];
-sl = SL_MOVE[sl * 18 + m];
-const tw2 = encTwist(st.co);
-const fl2 = encFlip(st.eo);
-const sl2 = encSlice(st.ep);
-if (tw !== tw2 || fl !== fl2 || sl !== sl2) {
-break;
-}
-}
-for (const m of P2_MOVES) {
-const t2 = copyState(solvedState());
-applyTo(t2, m);
-const cpIdx = encPerm(t2.cp, 8);
-const epIdx = encPerm(t2.ep.subarray(0, 8), 8);
-const spIdx = encPerm(t2.ep.subarray(8, 12), 4);
-void cpIdx; void epIdx; void spIdx;
-}
-void cp;
-const g = solvedState();
-for (const m of [0, 1, 2, 3, 4, 5, 7, 10, 13, 16]) applyTo(g, m);
-let cpv = encPerm(g.cp, 8);
-let epv = encPerm(g.ep.subarray(0, 8), 8);
-let spv = encPerm(g.ep.subarray(8, 12), 4);
-for (let mi = 0; mi < 10; mi += 1) {
-const m = P2_MOVES[mi];
-applyTo(g, m);
-cpv = CP2_MOVE[cpv * 10 + mi];
-epv = EP2_MOVE[epv * 10 + mi];
-spv = SP_MOVE[spv * 10 + mi];
-const c2 = encPerm(g.cp, 8);
-const e2 = encPerm(g.ep.subarray(0, 8), 8);
-const s2 = encPerm(g.ep.subarray(8, 12), 4);
-if (cpv !== c2 || epv !== e2 || spv !== s2) {
-break;
-}
-}
-let u1 = 0, u2 = 0, u3 = 0, u4 = 0;
-for (let i = 0; i < CP_SP.length; i += 1) { if (CP_SP[i] === 255) u1 += 1; if (EP_SP[i] === 255) u2 += 1; }
-for (let i = 0; i < TW_SLICE.length; i += 1) { if (TW_SLICE[i] === 255) u3 += 1; if (FL_SLICE[i] === 255) u4 += 1; }
-}
-if (DEBUG) {
-const SOLVED = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB';
-for (let i = 0; i < orientations.length; i += 1) {
-const o = orientations[i];
-const rc = parseCube(rotateFacelets(SOLVED, o));
-}
-}
 const ids = readdirSync(IN).sort();
 const perCube = Math.max(200000, Math.floor(TOTAL_NODES / Math.max(1, ids.length)));
 function inverseState(c: State): State {
