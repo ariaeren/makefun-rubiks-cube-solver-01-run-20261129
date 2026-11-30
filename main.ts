@@ -9,10 +9,11 @@ import { join } from 'node:path';
 
 const IN = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const OUT = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-// 36M total = 3.6M per cube: measured practice 715,552 at ~38.5 s wall here and 45 s at 40M,
-// against the 60 s wall for the whole ten-cube set. 60M measured 62.6 s = a timeout = 0 points,
-// so the shipped default stays at 36M and RUBIK_BUDGET only exists to bench other shapes.
-const TOTAL_NODES = Number(process.env.RUBIK_BUDGET ?? 36000000);
+// The two-phase search saturates: beyond ~10M nodes the answer stops getting shorter, so a fixed,
+// modest budget keeps the run near a third of the 60 s wall (room for a slower, harder final set)
+// while still answering every cube. RUBIK_BUDGET remains a bench-only override.
+const TOTAL_NODES = Number(process.env.RUBIK_BUDGET ?? 12000000);
+const LOCAL_NODES = Number(process.env.RUBIK_LOCAL_NODES ?? 0);
 const ORIENTATIONS = 6;
 const DEBUG = !!process.env.RUBIK_DEBUG;
 
@@ -337,6 +338,8 @@ function buildPruning(): void {
 
 // ------------------------------------------------------------------ search
 const OPP = [3, 4, 5, 0, 1, 2];
+const INV_MOVE = new Array<number>(18);
+for (let m = 0; m < 18; m += 1) INV_MOVE[m] = m % 3 === 0 ? m + 2 : m % 3 === 2 ? m - 2 : m;
 const path1 = new Uint8Array(14);
 const path2 = new Uint8Array(14);
 let bestSeq: number[] = [];
@@ -360,7 +363,12 @@ function p2dfs(cp: number, ep: number, sp: number, d1: number, depth: number, to
     }
     return false;
   }
-  if (Math.max(CP_SP[cp * SP_N + sp], EP_SP[ep * SP_N + sp]) > togo) return false;
+  const h2 = Math.max(CP_SP[cp * SP_N + sp], EP_SP[ep * SP_N + sp]);
+  if (h2 > togo) return false;
+  // Branch-and-bound the complete solution, not just the phase-two tail. Once an incumbent
+  // exists, a branch whose phase-one prefix plus admissible phase-two lower bound cannot beat
+  // it is dead; spending the deterministic node budget on it only delays a shorter solution.
+  if (d1 + depth + h2 >= bestLen) return false;
   for (let mi = 0; mi < 10; mi += 1) {
     const m = P2_MOVES[mi];
     const face = (m / 3) | 0;
@@ -422,7 +430,13 @@ function p1dfs(start: State, tw: number, fl: number, sl: number, d1: number, tog
     }
     return;
   }
-  if (Math.max(TW_SLICE[tw * SLICE_N + sl], FL_SLICE[fl * SLICE_N + sl]) > togo) return;
+  const h1 = Math.max(TW_SLICE[tw * SLICE_N + sl], FL_SLICE[fl * SLICE_N + sl]);
+  if (h1 > togo) return;
+  // The phase-one distance is a lower bound for the whole solution. With an incumbent in hand,
+  // reject a prefix as soon as prefix+lower-bound cannot improve it. This is especially useful in
+  // the deeper phase-one ladder: it redirects the fixed node budget into branches that can still
+  // produce a shorter total instead of merely longer phase-two tails.
+  if (d1 + h1 >= bestLen) return;
   for (let m = 0; m < 18; m += 1) {
     const face = (m / 3) | 0;
     if (face === lastFace) continue;
@@ -518,7 +532,6 @@ function buildOrientations(): void {
     const det = f[0] * (f[4] * f[8] - f[5] * f[7]) - f[1] * (f[3] * f[8] - f[5] * f[6]) + f[2] * (f[3] * f[7] - f[4] * f[6]);
     if (det === 1) mats.push(m);
   }
-  const yAxis = [0, 1, 0];
   const used = new Set<string>();
   for (let target = 0; target < 6; target += 1) {
     const n = FACE_NORMAL[target];
@@ -641,8 +654,6 @@ if (DEBUG) {
 
 const ids = readdirSync(IN).sort();
 const perCube = Math.max(200000, Math.floor(TOTAL_NODES / Math.max(1, ids.length)));
-const INV_MOVE = new Array<number>(18);
-for (let m = 0; m < 18; m += 1) INV_MOVE[m] = m % 3 === 0 ? m + 2 : m % 3 === 2 ? m - 2 : m;
 
 /** The inverse cube: the state whose solution, reversed and inverted, solves this one. */
 function inverseState(c: State): State {
@@ -658,6 +669,137 @@ function inverseState(c: State): State {
     out.eo[j] = c.eo[i];
   }
   return out;
+}
+
+/** Exact bidirectional breadth-first search for a shorter replacement of one solution window. */
+interface BfsNode { state: State; parent: string; move: number; depth: number; }
+function movedState(s: State, m: number): State {
+  const out = blankState();
+  for (let to = 0; to < 8; to += 1) {
+    const from = MC_CP[m * 8 + to];
+    out.cp[to] = s.cp[from];
+    out.co[to] = (s.co[from] + MC_CO[m * 8 + to]) % 3;
+  }
+  for (let to = 0; to < 12; to += 1) {
+    const from = MC_EP[m * 12 + to];
+    out.ep[to] = s.ep[from];
+    out.eo[to] = (s.eo[from] + MC_EO[m * 12 + to]) % 2;
+  }
+  return out;
+}
+function stateKey(s: State): string {
+  let key = '';
+  for (let i = 0; i < 8; i += 1) key += String.fromCharCode(s.cp[i] * 3 + s.co[i]);
+  for (let i = 0; i < 12; i += 1) key += String.fromCharCode(32 + s.ep[i] * 2 + s.eo[i]);
+  return key;
+}
+function branchMoves(last: number): number[] {
+  const moves: number[] = [];
+  for (let m = 0; m < 18; m += 1) {
+    const face = (m / 3) | 0;
+    if (face === last) continue;
+    if (last >= 0 && face === OPP[last] && face < last) continue;
+    moves.push(m);
+  }
+  return moves;
+}
+function pathTo(root: string, at: string, map: Map<string, BfsNode>): number[] {
+  const path: number[] = [];
+  let key = at;
+  while (key !== root) {
+    const node = map.get(key);
+    if (!node) return [];
+    path.push(node.move);
+    key = node.parent;
+  }
+  return path.reverse();
+}
+function shorterSegment(start: State, target: State, maxLen: number, budget: number): { path: number[]; nodes: number } {
+  // The turn graph is undirected. Build the backward half from the target; reconstructing its
+  // reversed inverse gives the forward half from the meeting state to the target.
+  const backDepth = Math.floor(maxLen / 2);
+  const frontDepth = maxLen - backDepth;
+  const startKey = stateKey(start);
+  const targetKey = stateKey(target);
+  const back = new Map<string, BfsNode>();
+  const root: BfsNode = { state: copyState(target), parent: '', move: -1, depth: 0 };
+  back.set(targetKey, root);
+  let frontier = [root];
+  let nodes = 1;
+  for (let depth = 0; depth < backDepth; depth += 1) {
+    const next: BfsNode[] = [];
+    for (const cur of frontier) {
+      const curKey = stateKey(cur.state);
+      const last = cur.move < 0 ? -1 : (cur.move / 3) | 0;
+      for (const m of branchMoves(last)) {
+        if (nodes >= budget) return { path: [], nodes };
+        const state = movedState(cur.state, m);
+        const key = stateKey(state);
+        nodes += 1;
+        if (back.has(key)) continue;
+        const node: BfsNode = { state, parent: curKey, move: m, depth: depth + 1 };
+        back.set(key, node);
+        next.push(node);
+      }
+    }
+    frontier = next;
+  }
+  if (back.has(startKey)) {
+    const tail = pathTo(targetKey, startKey, back).reverse().map((m) => INV_MOVE[m]);
+    return { path: tail, nodes };
+  }
+  const front = new Map<string, BfsNode>();
+  const frontRoot: BfsNode = { state: copyState(start), parent: '', move: -1, depth: 0 };
+  front.set(startKey, frontRoot);
+  frontier = [frontRoot];
+  for (let depth = 0; depth < frontDepth; depth += 1) {
+    const next: BfsNode[] = [];
+    for (const cur of frontier) {
+      const curKey = stateKey(cur.state);
+      const last = cur.move < 0 ? -1 : (cur.move / 3) | 0;
+      for (const m of branchMoves(last)) {
+        if (nodes >= budget) return { path: [], nodes };
+        const state = movedState(cur.state, m);
+        const key = stateKey(state);
+        nodes += 1;
+        if (front.has(key)) continue;
+        const node: BfsNode = { state, parent: curKey, move: m, depth: depth + 1 };
+        front.set(key, node);
+        next.push(node);
+        if (back.has(key)) {
+          const head = pathTo(startKey, key, front);
+          const tail = pathTo(targetKey, key, back).reverse().map((inv) => INV_MOVE[inv]);
+          return { path: head.concat(tail), nodes };
+        }
+      }
+    }
+    frontier = next;
+  }
+  return { path: [], nodes };
+}
+function improveSubpaths(start: State, solution: number[], budget: number): number[] {
+  let best = solution.slice();
+  let remaining = budget;
+  let again = true;
+  while (again && remaining > 1000) {
+    again = false;
+    for (let len = Math.min(7, best.length - 1); len >= 4 && remaining > 1000; len -= 1) {
+      const states = [copyState(start)];
+      for (const m of best) states.push(movedState(states[states.length - 1], m));
+      for (let at = 0; at + len <= best.length && remaining > 1000; at += 1) {
+        const found = shorterSegment(states[at], states[at + len], len - 1, remaining);
+        remaining -= found.nodes;
+        if (found.path.length > 0 && found.path.length < len) {
+          best = best.slice(0, at).concat(found.path, best.slice(at + len));
+          again = true;
+          break;
+        }
+      }
+      if (again) break;
+    }
+  }
+  if (DEBUG) console.error(`  local search remaining=${remaining} len=${best.length}`);
+  return best;
 }
 
 for (const id of ids) {
@@ -697,6 +839,12 @@ for (const id of ids) {
          best = mapped.length;
          globalBest = Math.min(globalBest, mapped.length);
          choice = mapped;
+      }
+      if (choice.length >= 5 && LOCAL_NODES > 1000) {
+        const improved = improveSubpaths(cube, choice, LOCAL_NODES);
+        const check = copyState(cube);
+        for (const m of improved) applyTo(check, m);
+        if (improved.length < choice.length && isSolved(check)) choice = improved;
       }
       answer = choice.map((m) => FACE_OF[(m / 3) | 0] + ['', '2', "'"][m % 3]).join(' ');
     }
