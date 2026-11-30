@@ -311,7 +311,6 @@ let P: number[] = [];
 let z = 255;
 let nodes = 0;
 let w = 0;
-let fg = 0;
 function dv(cp: number, ep: number, eq: number, d1: number, q: number, togo: number, lastFace: number): boolean {
 nodes += 1;
 if (nodes > w) return false;
