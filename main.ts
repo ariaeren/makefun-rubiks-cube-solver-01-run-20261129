@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const gf = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const fb = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-const by = Number(process.env.RUBIK_BUDGET ?? 12000000);
+const by = Number(process.env.RUBIK_BUDGET ?? 30000000);
 const bs = 6;
 const cn = [
 [3, 0, 1, 2, 4, 5, 6, 7], [4, 1, 2, 0, 7, 5, 6, 3], [1, 5, 2, 3, 0, 4, 6, 7],
